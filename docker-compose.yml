@@ -1,0 +1,21 @@
+services:
+  beat-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: beat-agent
+    ports:
+      - "${PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - PORT=8000
+      - DATA_DIR=/app/data
+      - TRACKER_BACKEND=${TRACKER_BACKEND:-beat_this}
+    volumes:
+      - beat_agent_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  beat_agent_data:
