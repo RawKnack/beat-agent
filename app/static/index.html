@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Beat Agent — Chat Audio Editor & Beat Grid</title>
+  <style>
+    :root {
+      --bg-dark: #0f172a;
+      --bg-card: #1e293b;
+      --bg-surface: #334155;
+      --primary: #38bdf8;
+      --primary-hover: #0ea5e9;
+      --accent: #f59e0b;
+      --accent-downbeat: #ef4444;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: #475569;
+      --success: #10b981;
+      --danger: #f43f5e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background-color: var(--bg-dark); color: var(--text); padding: 20px; line-height: 1.5; }
+    .container { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+    header { display: flex; justify-content: space-between; align-items: center; border-b: 1px solid var(--border); padding-bottom: 12px; }
+    .logo-badge { display: flex; align-items: center; gap: 10px; }
+    .logo-badge h1 { font-size: 1.5rem; font-weight: 700; color: var(--primary); }
+    .version-tag { font-size: 0.75rem; background: var(--bg-surface); padding: 3px 8px; border-radius: 9999px; }
+    .nav-links a { color: var(--text-muted); text-decoration: none; font-size: 0.9rem; margin-left: 15px; }
+    .nav-links a:hover { color: var(--primary); }
+
+    .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 18px; }
+    .upload-zone { border: 2px dashed var(--border); border-radius: 8px; padding: 24px; text-align: center; cursor: pointer; transition: border-color 0.2s; }
+    .upload-zone:hover { border-color: var(--primary); }
+    .btn { background: var(--primary); color: #000; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.9rem; transition: opacity 0.15s; }
+    .btn:hover { opacity: 0.9; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-secondary { background: var(--bg-surface); color: var(--text); }
+    .btn-danger { background: var(--danger); color: #fff; }
+
+    .track-meta-bar { display: flex; flex-wrap: wrap; gap: 16px; font-size: 0.85rem; padding: 10px 14px; background: var(--bg-dark); border-radius: 6px; }
+    .meta-item { display: flex; flex-direction: column; }
+    .meta-label { color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase; }
+    .meta-value { font-weight: 600; color: var(--primary); }
+
+    .visualizer-container { position: relative; width: 100%; height: 180px; background: #090d16; border-radius: 6px; overflow: hidden; margin-top: 10px; }
+    canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+    .transport-bar { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; gap: 12px; }
+
+    .main-grid { display: grid; grid-template-columns: 1fr 380px; gap: 20px; }
+    @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } }
+
+    .chat-panel { display: flex; flex-direction: column; height: 500px; }
+    .chat-messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 10px 4px; }
+    .msg { max-width: 88%; padding: 10px 14px; border-radius: 8px; font-size: 0.9rem; }
+    .msg-user { background: var(--primary); color: #000; align-self: flex-end; border-bottom-right-radius: 2px; font-weight: 500; }
+    .msg-agent { background: var(--bg-surface); color: var(--text); align-self: flex-start; border-bottom-left-radius: 2px; }
+    .msg-pushback { background: #451a1a; border: 1px solid var(--danger); color: #fecdd3; }
+    .echo-card { background: #0f172a; border-left: 3px solid var(--accent); padding: 8px 12px; margin-top: 6px; border-radius: 4px; font-size: 0.82rem; }
+    .echo-title { font-weight: 600; color: var(--accent); margin-bottom: 3px; }
+    .echo-metrics { color: var(--text-muted); font-size: 0.78rem; display: flex; flex-direction: column; gap: 2px; }
+
+    .quick-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+    .chip { background: var(--bg-surface); color: var(--text-muted); font-size: 0.75rem; padding: 4px 10px; border-radius: 9999px; cursor: pointer; border: 1px solid transparent; }
+    .chip:hover { border-color: var(--primary); color: var(--text); }
+
+    .chat-input-bar { display: flex; gap: 8px; margin-top: 8px; }
+    .chat-input { flex: 1; background: var(--bg-dark); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 10px 14px; font-size: 0.9rem; outline: none; }
+    .chat-input:focus { border-color: var(--primary); }
+
+    .legend { display: flex; gap: 15px; font-size: 0.75rem; color: var(--text-muted); margin-top: 6px; align-items: center; }
+    .legend-item { display: flex; align-items: center; gap: 5px; }
+    .legend-color { width: 10px; height: 10px; border-radius: 2px; }
+
+    .mode-tabs { display: flex; gap: 10px; }
+    .tab-btn { background: var(--bg-card); color: var(--text-muted); border: 1px solid var(--border); padding: 9px 18px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.9rem; transition: all 0.15s; }
+    .tab-btn:hover { border-color: var(--primary); color: var(--text); }
+    .tab-btn.active { background: var(--primary); color: #000; border-color: var(--primary); }
+
+    .sync-upload-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 768px) { .sync-upload-grid { grid-template-columns: 1fr; } }
+    .sync-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 14px; }
+    .field-group { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: var(--text-muted); }
+    .field-input { background: var(--bg-dark); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 7px 10px; font-size: 0.85rem; width: 130px; }
+    .status-pill { display: inline-block; padding: 3px 10px; border-radius: 9999px; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; }
+    .status-ok { background: rgba(16, 185, 129, 0.2); color: var(--success); border: 1px solid var(--success); }
+    .status-warn { background: rgba(245, 158, 11, 0.2); color: var(--accent); border: 1px solid var(--accent); }
+    .status-bad { background: rgba(244, 63, 94, 0.2); color: var(--danger); border: 1px solid var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo-badge">
+        <h1>Soundverse Beat Agent</h1>
+        <span class="version-tag">Phase 4 (v0.4.0)</span>
+      </div>
+      <div class="nav-links">
+        <a href="/docs" target="_blank">Swagger Docs</a>
+        <a href="/health" target="_blank">Health</a>
+      </div>
+    </header>
+
+    <div class="mode-tabs">
+      <button class="tab-btn active" id="tabSingleBtn" onclick="switchMode('single')">Single Track Chat Editor</button>
+      <button class="tab-btn" id="tabSyncBtn" onclick="switchMode('sync')">Two-Track Beat-Match & Merge</button>
+    </div>
+
+    <div id="singleModeSection" style="display: flex; flex-direction: column; gap: 20px;">
+    <div class="card">
+      <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+        <p><strong>Upload Single Audio Track (WAV, MP3, FLAC)</strong></p>
+        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;">Click or drag an audio file to analyze beat grid &amp; start chat editing session</p>
+        <input type="file" id="fileInput" accept=".wav,.mp3,.flac" style="display: none;" onchange="handleFileSelect(event)">
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 0.82rem; color: var(--text-muted);">
+        <span>Need to beat-match &amp; merge two songs instead?</span>
+        <button class="btn btn-secondary" style="padding: 5px 12px; font-size: 0.8rem;" onclick="switchMode('sync')">Open Two-Track Beat-Match &amp; Merge &rarr;</button>
+      </div>
+      <div id="loadingStatus" style="display: none; text-align: center; margin-top: 12px; color: var(--primary); font-weight: 500;">
+        Analyzing beats and downbeats... Please wait.
+      </div>
+    </div>
+
+    <div id="editorArea" style="display: none;" class="main-grid">
+      <div class="card" style="display: flex; flex-direction: column;">
+        <div class="track-meta-bar" id="metaBar">
+          <div class="meta-item"><span class="meta-label">Track</span><span class="meta-value" id="metaFilename">-</span></div>
+          <div class="meta-item"><span class="meta-label">BPM</span><span class="meta-value" id="metaBPM">-</span></div>
+          <div class="meta-item"><span class="meta-label">Time Signature</span><span class="meta-value" id="metaTimeSig">4/4</span></div>
+          <div class="meta-item"><span class="meta-label">Grid Type</span><span class="meta-value" id="metaGridType">-</span></div>
+          <div class="meta-item"><span class="meta-label">Total Beats</span><span class="meta-value" id="metaBeats">-</span></div>
+          <div class="meta-item"><span class="meta-label">Duration</span><span class="meta-value" id="metaDuration">-</span></div>
+        </div>
+
+        <div class="visualizer-container">
+          <canvas id="waveformCanvas"></canvas>
+        </div>
+
+        <div class="legend">
+          <div class="legend-item"><div class="legend-color" style="background: var(--accent-downbeat);"></div> Downbeat (Bar 1, 2...)</div>
+          <div class="legend-item"><div class="legend-color" style="background: var(--primary);"></div> Beat Ticks</div>
+          <div class="legend-item"><div class="legend-color" style="background: #ffffff;"></div> Playhead</div>
+        </div>
+
+        <div class="transport-bar">
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <button class="btn" id="playBtn" onclick="togglePlay()">Play</button>
+            <span id="timeDisplay" style="font-size: 0.85rem; font-family: monospace; color: var(--text-muted);">0.00s / 0.00s</span>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn btn-secondary" id="undoBtn" onclick="sendUndo()" disabled>Undo</button>
+            <button class="btn btn-secondary" id="redoBtn" onclick="sendRedo()" disabled>Redo</button>
+            <button class="btn btn-secondary" onclick="downloadAudio()">Download WAV</button>
+            <button class="btn btn-secondary" onclick="exportGridJson()">Export Grid JSON</button>
+          </div>
+        </div>
+        <audio id="audioElement" style="display: none;" ontimeupdate="onTimeUpdate()" onended="onPlaybackEnded()"></audio>
+      </div>
+
+      <div class="card chat-panel">
+        <h3 style="font-size: 1rem; margin-bottom: 6px;">Chat Editing on Grid</h3>
+        <p style="font-size: 0.8rem; color: var(--text-muted);">Edit audio using musical units (beats & bars).</p>
+
+        <div class="quick-chips">
+          <span class="chip" onclick="quickFill('Cut beat 1-32 and repeat it twice')">Cut beat 1-32 & repeat twice</span>
+          <span class="chip" onclick="quickFill('Now fade out the last 8 beats')">Fade out last 8 beats</span>
+          <span class="chip" onclick="quickFill('Remove bar 5')">Remove bar 5</span>
+          <span class="chip" onclick="quickFill('Loop the first 4 bars four times, then let the track play on')">Loop first 4 bars</span>
+          <span class="chip" onclick="quickFill('Chop out the boring part')">Chop boring part (pushback)</span>
+        </div>
+
+        <div class="chat-messages" id="chatThread">
+          <div class="msg msg-agent">
+            Session ready. You can give editing commands like <em>"Cut beat 1-32 and repeat it twice"</em> or <em>"Remove bar 5"</em>.
+          </div>
+        </div>
+
+        <div class="chat-input-bar">
+          <input type="text" id="chatInput" class="chat-input" placeholder="Type edit command..." onkeydown="if(event.key==='Enter') sendChatMessage()">
+          <button class="btn" onclick="sendChatMessage()">Send</button>
+        </div>
+      </div>
+    </div>
+    </div>
+
+    <div id="syncModeSection" style="display: none; flex-direction: column; gap: 20px;">
+      <div class="card">
+        <h3 style="font-size: 1.05rem; margin-bottom: 4px;">Beat-Match & Merge Two Audio Tracks</h3>
+        <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 14px;">
+          Upload Master Track A and Slave Track B. Track B is pitch-preserved time-stretched to Track A's BPM, aligned on their anchor downbeats, and mixed into a synchronized preview.
+        </p>
+
+        <div class="sync-upload-grid">
+          <div class="upload-zone" onclick="document.getElementById('syncFileA').click()">
+            <p><strong>Master Track A (Reference Tempo)</strong></p>
+            <p id="syncLabelA" style="font-size: 0.85rem; color: var(--primary); margin-top: 4px;">Click to select WAV, MP3, or FLAC</p>
+            <input type="file" id="syncFileA" accept=".wav,.mp3,.flac" style="display: none;" onchange="onSyncFilePicked('A', event)">
+          </div>
+          <div class="upload-zone" onclick="document.getElementById('syncFileB').click()">
+            <p><strong>Slave Track B (Stretched & Aligned)</strong></p>
+            <p id="syncLabelB" style="font-size: 0.85rem; color: var(--primary); margin-top: 4px;">Click to select WAV, MP3, or FLAC</p>
+            <input type="file" id="syncFileB" accept=".wav,.mp3,.flac" style="display: none;" onchange="onSyncFilePicked('B', event)">
+          </div>
+        </div>
+
+        <div class="sync-controls">
+          <div class="field-group">
+            <label for="syncTracker">Tracker Backend</label>
+            <select id="syncTracker" class="field-input">
+              <option value="beat_this" selected>beat_this (Neural)</option>
+              <option value="librosa">librosa (Baseline)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="anchorBarA">Anchor Bar A (optional)</label>
+            <input type="number" id="anchorBarA" min="1" placeholder="Auto (Bar 1)" class="field-input">
+          </div>
+          <div class="field-group">
+            <label for="anchorBarB">Anchor Bar B (optional)</label>
+            <input type="number" id="anchorBarB" min="1" placeholder="Auto (Bar 1)" class="field-input">
+          </div>
+          <button class="btn" id="runSyncBtn" onclick="runTwoTrackSync()">Beat-Match & Merge</button>
+        </div>
+
+        <div id="syncLoadingStatus" style="display: none; text-align: center; margin-top: 14px; color: var(--primary); font-weight: 500;">
+          Tracking beats & downbeats on both tracks and rendering merged mix... Please wait.
+        </div>
+      </div>
+
+      <div id="syncResultCard" class="card" style="display: none; flex-direction: column; gap: 14px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+          <h3 style="font-size: 1.05rem;">Synchronization Result</h3>
+          <span id="syncStatusPill" class="status-pill status-ok">-</span>
+        </div>
+
+        <div class="track-meta-bar">
+          <div class="meta-item"><span class="meta-label">Track A BPM</span><span class="meta-value" id="syncTempoA">-</span></div>
+          <div class="meta-item"><span class="meta-label">Track B BPM</span><span class="meta-value" id="syncTempoB">-</span></div>
+          <div class="meta-item"><span class="meta-label">Stretch Ratio</span><span class="meta-value" id="syncRatio">-</span></div>
+          <div class="meta-item"><span class="meta-label">Applied Offset</span><span class="meta-value" id="syncOffset">-</span></div>
+          <div class="meta-item"><span class="meta-label">Beat MAE</span><span class="meta-value" id="syncMAE">-</span></div>
+          <div class="meta-item"><span class="meta-label">Downbeat Error</span><span class="meta-value" id="syncDownbeatErr">-</span></div>
+          <div class="meta-item"><span class="meta-label">Matched Beats</span><span class="meta-value" id="syncMatched">-</span></div>
+          <div class="meta-item"><span class="meta-label">Confidence</span><span class="meta-value" id="syncConfidence">-</span></div>
+        </div>
+
+        <div id="syncPlayerRow" style="display: none; flex-direction: column; gap: 10px;">
+          <audio id="syncAudioEl" controls style="width: 100%;"></audio>
+          <div style="display: flex; justify-content: flex-end;">
+            <button class="btn" onclick="downloadMergedSyncAudio()">Download Merged WAV</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentSessionId = null;
+    let currentGrid = null;
+    let audioDuration = 0;
+    let audioBuffer = null;
+    let isPlaying = false;
+    let audioCtx = null;
+
+    const audioEl = document.getElementById('audioElement');
+    const canvas = document.getElementById('waveformCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      canvas.width = canvas.parentElement.clientWidth;
+      canvas.height = canvas.parentElement.clientHeight;
+      drawVisualizer();
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    async function handleFileSelect(evt) {
+      const file = evt.target.files[0];
+      if (!file) return;
+
+      document.getElementById('loadingStatus').style.display = 'block';
+      const formData = new FormData();
+      formData.append('file', file);
+
+      try {
+        const resp = await fetch('/api/v1/chat/init?tracker=beat_this', {
+          method: 'POST',
+          body: formData
+        });
+        if (!resp.ok) {
+          throw new Error('Analysis failed: ' + await resp.text());
+        }
+        const data = await resp.json();
+        currentSessionId = data.session_id;
+        currentGrid = data.grid;
+        audioDuration = data.duration_seconds;
+
+        updateMetaUI(data.filename, data.bpm, data.grid.grid_type, data.grid.beats.length, data.duration_seconds);
+        document.getElementById('editorArea').style.display = 'grid';
+        document.getElementById('loadingStatus').style.display = 'none';
+
+        audioEl.src = data.audio_url + '?t=' + Date.now();
+        await loadAudioForWaveform(data.audio_url);
+        resizeCanvas();
+      } catch (err) {
+        alert(err.message);
+        document.getElementById('loadingStatus').style.display = 'none';
+      }
+    }
+
+    async function loadAudioForWaveform(url) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const resp = await fetch(url);
+        const arrayBuf = await resp.arrayBuffer();
+        audioBuffer = await audioCtx.decodeAudioData(arrayBuf);
+        audioDuration = audioBuffer.duration;
+        drawVisualizer();
+      } catch (e) {
+        console.error('Waveform load error:', e);
+      }
+    }
+
+    function updateMetaUI(filename, bpm, gridType, beatCount, dur) {
+      const numBpm = Number(bpm) || 120;
+      const numDur = Number(dur) || 0;
+      document.getElementById('metaFilename').innerText = filename || '-';
+      document.getElementById('metaBPM').innerText = numBpm.toFixed(1);
+      document.getElementById('metaGridType').innerText = gridType || '-';
+      document.getElementById('metaBeats').innerText = beatCount || 0;
+      document.getElementById('metaDuration').innerText = numDur.toFixed(2) + 's';
+      document.getElementById('timeDisplay').innerText = `0.00s / ${numDur.toFixed(2)}s`;
+    }
+
+    function drawVisualizer() {
+      if (!canvas.width || !canvas.height) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (audioBuffer) {
+        const rawData = audioBuffer.getChannelData(0);
+        const step = Math.ceil(rawData.length / canvas.width);
+        const amp = canvas.height / 2;
+
+        ctx.fillStyle = '#0f3854';
+        for (let i = 0; i < canvas.width; i++) {
+          let min = 1.0;
+          let max = -1.0;
+          for (let j = 0; j < step; j++) {
+            const datum = rawData[(i * step) + j];
+            if (datum < min) min = datum;
+            if (datum > max) max = datum;
+          }
+          ctx.fillRect(i, (1 + min) * amp, 1, Math.max(1, (max - min) * amp));
+        }
+      }
+
+      if (currentGrid && currentGrid.beats && audioDuration > 0) {
+        currentGrid.beats.forEach(b => {
+          const x = (b.time / audioDuration) * canvas.width;
+          if (b.is_downbeat) {
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, canvas.height);
+            ctx.stroke();
+
+            ctx.fillStyle = '#ef4444';
+            ctx.font = '10px sans-serif';
+            ctx.fillText('Bar ' + b.bar, x + 3, 12);
+          } else {
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x, canvas.height * 0.3);
+            ctx.lineTo(x, canvas.height * 0.7);
+            ctx.stroke();
+          }
+        });
+      }
+
+      if (audioDuration > 0) {
+        const playX = (audioEl.currentTime / audioDuration) * canvas.width;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(playX, 0);
+        ctx.lineTo(playX, canvas.height);
+        ctx.stroke();
+      }
+    }
+
+    canvas.addEventListener('click', (e) => {
+      if (!audioDuration) return;
+      const rect = canvas.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const targetTime = (clickX / canvas.width) * audioDuration;
+      audioEl.currentTime = targetTime;
+      drawVisualizer();
+    });
+
+    function togglePlay() {
+      if (isPlaying) {
+        audioEl.pause();
+        isPlaying = false;
+        document.getElementById('playBtn').innerText = 'Play';
+      } else {
+        audioEl.play();
+        isPlaying = true;
+        document.getElementById('playBtn').innerText = 'Pause';
+      }
+    }
+
+    function onTimeUpdate() {
+      const cur = audioEl.currentTime;
+      document.getElementById('timeDisplay').innerText = `${cur.toFixed(2)}s / ${audioDuration.toFixed(2)}s`;
+      drawVisualizer();
+    }
+
+    function onPlaybackEnded() {
+      isPlaying = false;
+      document.getElementById('playBtn').innerText = 'Play';
+      drawVisualizer();
+    }
+
+    function quickFill(cmd) {
+      document.getElementById('chatInput').value = cmd;
+    }
+
+    async function sendChatMessage() {
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text || !currentSessionId) return;
+
+      input.value = '';
+      appendUserMsg(text);
+
+      try {
+        const resp = await fetch('/api/v1/chat/edit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ session_id: currentSessionId, message: text })
+        });
+        const res = await resp.json();
+        handleAgentResponse(res);
+      } catch (err) {
+        appendAgentMsg('Error sending edit: ' + err.message, true);
+      }
+    }
+
+    async function sendUndo() {
+      if (!currentSessionId) return;
+      appendUserMsg('Undo');
+      const resp = await fetch(`/api/v1/chat/undo?session_id=${currentSessionId}`, { method: 'POST' });
+      const res = await resp.json();
+      handleAgentResponse(res);
+    }
+
+    async function sendRedo() {
+      if (!currentSessionId) return;
+      appendUserMsg('Redo');
+      const resp = await fetch(`/api/v1/chat/redo?session_id=${currentSessionId}`, { method: 'POST' });
+      const res = await resp.json();
+      handleAgentResponse(res);
+    }
+
+    function handleAgentResponse(res) {
+      document.getElementById('undoBtn').disabled = !res.can_undo;
+      document.getElementById('redoBtn').disabled = !res.can_redo;
+
+      if (res.pushed_back) {
+        if (res.pushback_reason === "Session not found" || (res.message && res.message.includes("Session not found"))) {
+          appendPushbackMsg("Session expired after server reload. Please click <strong>Upload Audio</strong> above to start a fresh editing session.");
+        } else {
+          appendPushbackMsg(res.pushback_reason || res.message);
+        }
+        return;
+      }
+
+      if (res.applied) {
+        currentGrid = res.grid;
+        audioDuration = Number(res.duration_seconds) || (res.grid ? Number(res.grid.duration) : 0);
+        const bpmVal = res.grid ? (res.grid.tempo || res.grid.bpm || 120) : 120;
+        updateMetaUI(
+          document.getElementById('metaFilename').innerText,
+          bpmVal,
+          res.grid ? res.grid.grid_type : 'CONSTANT',
+          res.grid && res.grid.beats ? res.grid.beats.length : 0,
+          audioDuration
+        );
+
+        appendAgentMsgWithEcho(res.message, res.echo);
+
+        audioEl.src = res.audio_url + '?t=' + Date.now();
+        loadAudioForWaveform(res.audio_url + '?t=' + Date.now());
+      } else {
+        appendAgentMsg(res.message, false);
+      }
+    }
+
+    function appendUserMsg(txt) {
+      const thread = document.getElementById('chatThread');
+      const div = document.createElement('div');
+      div.className = 'msg msg-user';
+      div.innerText = txt;
+      thread.appendChild(div);
+      thread.scrollTop = thread.scrollHeight;
+    }
+
+    function appendAgentMsg(txt, isError) {
+      const thread = document.getElementById('chatThread');
+      const div = document.createElement('div');
+      div.className = isError ? 'msg msg-pushback' : 'msg msg-agent';
+      div.innerText = txt;
+      thread.appendChild(div);
+      thread.scrollTop = thread.scrollHeight;
+    }
+
+    function appendPushbackMsg(reason) {
+      const thread = document.getElementById('chatThread');
+      const div = document.createElement('div');
+      div.className = 'msg msg-pushback';
+      div.innerHTML = `<strong>⚠️ Pushback:</strong> ${reason}`;
+      thread.appendChild(div);
+      thread.scrollTop = thread.scrollHeight;
+    }
+
+    function appendAgentMsgWithEcho(msg, echo) {
+      const thread = document.getElementById('chatThread');
+      const div = document.createElement('div');
+      div.className = 'msg msg-agent';
+
+      let echoHtml = '';
+      if (echo) {
+        echoHtml = `
+          <div class="echo-card">
+            <div class="echo-title">🎯 Echo Before Cut: ${echo.action}</div>
+            <div class="echo-metrics">
+              <div><strong>Target:</strong> ${echo.target_description}</div>
+              <div><strong>Time Range:</strong> ${(Number(echo.start_time_seconds) || 0).toFixed(2)}s to ${(Number(echo.end_time_seconds) || 0).toFixed(2)}s (${(Number(echo.duration_seconds) || 0).toFixed(2)}s)</div>
+            </div>
+          </div>
+        `;
+      }
+
+      div.innerHTML = `<div>${msg}</div>${echoHtml}`;
+      thread.appendChild(div);
+      thread.scrollTop = thread.scrollHeight;
+    }
+
+    function downloadAudio() {
+      if (!currentSessionId) return;
+      window.open(`/api/v1/chat/audio/${currentSessionId}`, '_blank');
+    }
+
+    function exportGridJson() {
+      if (!currentGrid) return;
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(currentGrid, null, 2));
+      const downloadAnchor = document.createElement('a');
+      downloadAnchor.setAttribute("href", dataStr);
+      downloadAnchor.setAttribute("download", `beat_grid_${currentSessionId}.json`);
+      document.body.appendChild(downloadAnchor);
+      downloadAnchor.click();
+      downloadAnchor.remove();
+    }
+
+    let currentSyncAudioUrl = null;
+
+    function switchMode(mode) {
+      const isSingle = mode === 'single';
+      document.getElementById('singleModeSection').style.display = isSingle ? 'flex' : 'none';
+      document.getElementById('syncModeSection').style.display = isSingle ? 'none' : 'flex';
+      document.getElementById('tabSingleBtn').classList.toggle('active', isSingle);
+      document.getElementById('tabSyncBtn').classList.toggle('active', !isSingle);
+      window.location.hash = isSingle ? '' : 'sync';
+      if (isSingle) resizeCanvas();
+    }
+
+    if (window.location.hash === '#sync') {
+      switchMode('sync');
+    }
+
+    function onSyncFilePicked(slot, evt) {
+      const file = evt.target.files[0];
+      const lbl = document.getElementById(slot === 'A' ? 'syncLabelA' : 'syncLabelB');
+      lbl.innerText = file ? file.name : 'Click to select WAV, MP3, or FLAC';
+    }
+
+    async function runTwoTrackSync() {
+      const fileA = document.getElementById('syncFileA').files[0];
+      const fileB = document.getElementById('syncFileB').files[0];
+      if (!fileA || !fileB) {
+        alert('Please select both Master Track A and Slave Track B.');
+        return;
+      }
+
+      const tracker = document.getElementById('syncTracker').value;
+      const anchorA = document.getElementById('anchorBarA').value.trim();
+      const anchorB = document.getElementById('anchorBarB').value.trim();
+
+      const params = new URLSearchParams({ tracker, render_preview: 'true' });
+      if (anchorA) params.set('anchor_bar_a', anchorA);
+      if (anchorB) params.set('anchor_bar_b', anchorB);
+
+      const formData = new FormData();
+      formData.append('file_a', fileA);
+      formData.append('file_b', fileB);
+
+      const btn = document.getElementById('runSyncBtn');
+      const loader = document.getElementById('syncLoadingStatus');
+      btn.disabled = true;
+      loader.style.display = 'block';
+
+      try {
+        const resp = await fetch(`/api/v1/audio/synchronize?${params.toString()}`, {
+          method: 'POST',
+          body: formData
+        });
+        if (!resp.ok) {
+          throw new Error('Synchronization failed: ' + await resp.text());
+        }
+        const payload = await resp.json();
+        const r = payload.sync_result;
+
+        const pill = document.getElementById('syncStatusPill');
+        pill.innerText = r.status.replace(/_/g, ' ');
+        pill.className = 'status-pill ' + (
+          r.status === 'synchronized' ? 'status-ok' :
+          r.status === 'synchronization_possible' ? 'status-warn' : 'status-bad'
+        );
+
+        document.getElementById('syncTempoA').innerText = Number(r.tempo_a).toFixed(1);
+        document.getElementById('syncTempoB').innerText = Number(r.tempo_b).toFixed(1);
+        document.getElementById('syncRatio').innerText = Number(r.applied_stretch_ratio).toFixed(4) + 'x';
+        document.getElementById('syncOffset').innerText = Number(r.applied_offset_seconds).toFixed(3) + 's';
+        document.getElementById('syncMAE').innerText = Number(r.metrics.mean_absolute_error_ms).toFixed(1) + ' ms';
+        document.getElementById('syncDownbeatErr').innerText =
+          r.metrics.downbeat_error_ms !== null && r.metrics.downbeat_error_ms !== undefined
+            ? Number(r.metrics.downbeat_error_ms).toFixed(1) + ' ms'
+            : 'N/A';
+        document.getElementById('syncMatched').innerText = (r.beat_correspondences || []).length;
+        document.getElementById('syncConfidence').innerText = (Number(r.confidence) * 100).toFixed(0) + '%';
+
+        const playerRow = document.getElementById('syncPlayerRow');
+        const syncAudioEl = document.getElementById('syncAudioEl');
+        if (r.preview_audio_url) {
+          currentSyncAudioUrl = r.preview_audio_url;
+          syncAudioEl.src = currentSyncAudioUrl + '?t=' + Date.now();
+          playerRow.style.display = 'flex';
+        } else {
+          currentSyncAudioUrl = null;
+          playerRow.style.display = 'none';
+        }
+
+        document.getElementById('syncResultCard').style.display = 'flex';
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+        loader.style.display = 'none';
+      }
+    }
+
+    function downloadMergedSyncAudio() {
+      if (!currentSyncAudioUrl) return;
+      window.open(currentSyncAudioUrl, '_blank');
+    }
+  </script>
+</body>
+</html>
